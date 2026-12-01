@@ -1638,6 +1638,10 @@ const SX_DXFS = [
   '<dxf><border><top style="thin"><color rgb="FF2E7D5B"/></top></border></dxf>',                                          // 3 block start
 ];
 const SX_TOKENS = ["<assignee>", "<creators>", "<viewers>", "<ticket assignee>"];
+/* Pre-filled dropdown lists. Tenants: add yours here (they also appear on the "Lists" tab, where anyone can add more
+   without touching code). Statuses: the usual ones; a status that is not in the list can always be typed. */
+const KNOWN_TENANTS = ["pantaloons", "spar", "stylebaazar"];
+const STANDARD_STATUSES = ["Open", "In Progress", "Closed", "Reopen", "Resolved and Closed", "On Hold", "Rejected", "Assigned"];
 const SX_FIELD_TYPES = "Text,Number,Date,Time,Date and time,Dropdown,Radio,Multiple choice,File upload";
 const SX_HIDDEN_SHEETS = ["Status Access Roles", "Mandate rules for status change"];
 
@@ -1680,10 +1684,12 @@ function excelStarterWorkbook() {
     ["lstSubs", sxListRange("Sub Types", "B", 2, subEnd)],
     ["lstStatus", sxListRange("Default Status Flow", "A", 2, flowEnd)],
     ["lstRoles", sxListRange("Roles", "A", 2, NR + 1)],
+    ["lstTenants", sxListRange("Lists", "A", 2, 101)],
+    ["lstStdStatus", sxListRange("Lists", "B", 2, 101)],
     ["lstRoleTokens", `OFFSET(Roles!$C$2,0,0,${SX_TOKENS.length}+COUNTIF(Roles!$A$2:$A$${NR + 1},"?*"),1)`],
     ["rngKeys", `${TD}!$A$2:$A$${NT + 1}`],
   ];
-  const keysList = "lstKeys", subsList = "lstSubs", statusList = "lstStatus", rolesList = "lstRoles", rolesTokenList = "lstRoleTokens";
+  const keysList = "lstKeys", subsList = "lstSubs", statusList = "lstStdStatus", tenantList = "lstTenants", rolesList = "lstRoles", rolesTokenList = "lstRoleTokens";
   const keyMissing = (cell) => `AND(${cell}<>"",COUNTIF(rngKeys,${cell})=0)`;
   const keyPick = (sqref, text) => ({ sqref, formula1: keysList, errorStyle: "warning", prompt: ["Ticket Key", text || "Pick the ticket type"] });
   const subPick = (sqref) => ({ sqref, formula1: subsList, errorStyle: "info", prompt: ["Ticket Subtype", "Leave empty = every sub-type of this ticket type"] });
@@ -1698,7 +1704,7 @@ function excelStarterWorkbook() {
       ["4", "Ticket Structure  (optional)", "Extra fields. Pick the Field Type from the list: Text, Number, Date, Time, Date and time (becomes a date field + a time field), Dropdown, Radio, Multiple choice, File upload. Type the choices of a dropdown in the Choices cell, separated by ;  (e.g. Opening; Closing; Others). Leave Ticket Subtype empty to add the field to every sub-type."],
       ["5", "Matrix Fields / Cascading Dropdowns / API Dropdowns  (optional)", "One tab per special field kind — a matrix (small table, columns can calculate: Total (Number) = qty * price), a cascading dropdown, an API dropdown. Hover the first cells for the format."],
       ["6", "Escalation details  (optional)", "Who a ticket moves to after how many days. Level 1 escalates first; empty Ticket Subtype = every sub-type."],
-      ["7", "Roles  (optional)", "List each role id once and it appears in the dropdowns of the other tabs. You can still type any role directly."],
+      ["7", "Roles and Lists  (optional)", "Roles tab: list each role id once and it appears in the dropdowns of the other tabs. Lists tab: the tenants and statuses you can pick from — add your own. You can always type something that is not in a list."],
       ["8", "Save, then Import Excel in the app", "Open a ticket type in the app to check what was filled in. Fix any red or amber cell first."],
     ];
     const tips = [
@@ -1760,7 +1766,7 @@ function excelStarterWorkbook() {
       validations: [
         { sqref: `A2:A${NT + 1}`, formula1: null, prompt: ["Ticket Key", "Unique code of the ticket type. Type it once."] },
         { sqref: `B2:B${NT + 1}`, formula1: null, prompt: ["Ticket Type (optional)", "Display name. Leave empty to use the Ticket Key."] },
-        { sqref: `C2:C${NT + 1}`, formula1: null, prompt: ["Tenant", "Type it on the first row; empty rows below use the same tenant."] },
+        { sqref: `C2:C${NT + 1}`, formula1: tenantList, errorStyle: "info", prompt: ["Tenant", "Pick it from the list (or type a new one). Empty rows below use the same tenant. More tenants: add them on the Lists tab."] },
         roleDV(`D2:D${NT + 1}`, "Creators"), roleDV(`E2:E${NT + 1}`, "Viewers"), roleDV(`F2:F${NT + 1}`, "Assignee roles"),
         { sqref: `G2:G${NT + 1}`, formula1: null, prompt: ["Prefix (optional)", "Leave empty for ${locationId}-<ticket key>. Or a pattern with {ticketKey} {ticketType} {subType} ({TICKETTYPE} = UPPER CASE)."] },
         sxYesNo(`H2:H${NT + 1}`, "Delete this ticket type?"),
@@ -1825,7 +1831,7 @@ function excelStarterWorkbook() {
       kinds: ["type", "type", "type", "type", "type", "type", "type", "type", "type"], widths: [24, 32, 10, 18, 18, 30, 18, 20, 28], rows: NF, tab: REQUIRED, headHeight: 48,
       cellFor: (r, c) => (defaults[r - 2] ? { v: defaults[r - 2][c] } : undefined),
       validations: [
-        { sqref: `A2:A${flowEnd}`, formula1: null, prompt: ["Status", "Type the status name. Fill from the top, no gaps. Up to " + NF + " statuses."] },
+        { sqref: `A2:A${flowEnd}`, formula1: statusList, errorStyle: "info", prompt: ["Status", "Pick a usual status or type your own. Fill from the top, no gaps. Up to " + NF + " statuses."] },
         { sqref: `B2:B${flowEnd}`, formula1: rolesTokenList, errorStyle: "info", prompt: ["Roles Allowed", "Pick <assignee> / <creators> / <viewers> / a role, or type roles separated by commas."] },
         sxYesNo(`C2:E${flowEnd}`, null), sxYesNo(`H2:H${flowEnd}`, null),
         { sqref: `F2:F${flowEnd}`, formula1: null, prompt: ["Mandatory field(s)", "Name of the field the person must fill when moving to this status. Several: separate with ;  e.g. Return date; Return time; No. of keys"] },
@@ -1940,6 +1946,19 @@ function excelStarterWorkbook() {
       cellFor: (r, c) => (c === 2 ? (r - 1 <= SX_TOKENS.length ? { v: SX_TOKENS[r - 2] } : `IF($A${r - SX_TOKENS.length}="","",$A${r - SX_TOKENS.length})`) : undefined),
     });
     XLSX.utils.book_append_sheet(wb, ws, "Roles"); meta.Roles = m;
+  }
+
+  // ---------------- 7b Lists (optional): tenants + statuses for the dropdowns ----------------
+  {
+    const { ws, meta: m } = sxSheet({
+      headers: ["Tenants  (add yours)", "Statuses  (add yours)"], kinds: ["type", "type"], widths: [30, 30], rows: 100, tab: "7B5EA7",
+      cellFor: (r, c) => { const v = (c === 0 ? KNOWN_TENANTS : STANDARD_STATUSES)[r - 2]; return v ? { v } : undefined; },
+      validations: [
+        { sqref: "A2:A101", formula1: null, prompt: ["Tenants", "One tenant per row. They appear in the Tenant dropdown."] },
+        { sqref: "B2:B101", formula1: null, prompt: ["Statuses", "One status per row. They appear in the Status dropdowns."] },
+      ],
+    });
+    XLSX.utils.book_append_sheet(wb, ws, "Lists"); meta.Lists = m;
   }
 
   // ---------------- generated + hidden: every sub-type x every status of the default flow ----------------
@@ -2069,30 +2088,78 @@ function xlsxInject(bytes, metaByName, sheetNames) {
 }
 
 /* The finished export as bytes: the same dressing as the starter sheet — coloured tabs, frozen header row,
-   Yes/No and Field Type dropdowns, a hint on the Choices column. Every Excel the app writes goes through here. */
+   dropdowns for Yes/No, Field Type, Tenant, Ticket Key, Ticket Subtype, Status and roles, and a "Lists" tab
+   (tenants, statuses, roles found in the data + the known ones) that anyone can extend. Every Excel the app writes goes through here. */
 function exportedWorkbookBytes(wb) {
+  const headerOf = (ws, range) => { const h = []; for (let c = range.s.c; c <= range.e.c; c++) { const cell = ws[XLSX.utils.encode_cell({ r: 0, c })]; h.push(cell && cell.v != null ? String(cell.v) : ""); } return h; };
+  const uniq = (arr) => { const seen = new Set(); return arr.filter((v) => { const k = String(v).trim().toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
+  // every value under the columns whose header passes `test` (optionally split on commas)
+  const scan = (test, { sheets, split } = {}) => {
+    const out = [];
+    wb.SheetNames.forEach((name) => {
+      if (sheets && !sheets.includes(name)) return;
+      const ws = wb.Sheets[name];
+      if (!ws || !ws["!ref"]) return;
+      const range = XLSX.utils.decode_range(ws["!ref"]);
+      headerOf(ws, range).forEach((h, c) => {
+        if (!test(h.toLowerCase(), name)) return;
+        for (let r = 1; r <= range.e.r; r++) {
+          const cell = ws[XLSX.utils.encode_cell({ r, c })];
+          if (cell && cell.v != null && String(cell.v).trim()) out.push(...(split ? String(cell.v).split(",") : [String(cell.v)]).map((x) => x.trim()).filter(Boolean));
+        }
+      });
+    });
+    return out;
+  };
+  const isRoleHeader = (h) => /role/.test(h) && !/notification|\(for dropdowns\)/.test(h);
+  const tenants = uniq([...KNOWN_TENANTS, ...scan((h) => h === "tenant", { sheets: ["Ticket Details"] })]);
+  const statuses = uniq([...STANDARD_STATUSES, ...scan((h) => h === "status" || h === "override status")]);
+  const roles = uniq(scan(isRoleHeader, { split: true }));
+  const listRows = [["Tenants  (add yours)", "Statuses  (add yours)", "Roles  (add yours)"]];
+  for (let i = 0; i < Math.max(tenants.length, statuses.length, roles.length); i++) listRows.push([tenants[i] || "", statuses[i] || "", roles[i] || ""]);
+  const lists = XLSX.utils.aoa_to_sheet(listRows);
+  styleSheet(lists, 3);
+  lists["!cols"] = [30, 30, 30].map((wch) => ({ wch }));
+  if (!wb.SheetNames.includes("Lists")) XLSX.utils.book_append_sheet(wb, lists, "Lists");
+  const dyn = (sheet, col, last) => `OFFSET('${sheet}'!$${col}$2,0,0,MAX(1,COUNTIF('${sheet}'!$${col}$2:$${col}$${last},"?*")),1)`;
+  wb.Workbook = {
+    ...(wb.Workbook || {}),
+    Names: [
+      { Name: "lstTenants", Ref: dyn("Lists", "A", 500) },
+      { Name: "lstStatuses", Ref: dyn("Lists", "B", 500) },
+      { Name: "lstRoles", Ref: dyn("Lists", "C", 1000) },
+      { Name: "lstKeys", Ref: dyn("Ticket Details", "A", 1000) },
+      { Name: "lstSubs", Ref: dyn("Sub Types", "B", 3000) },
+    ],
+  };
   const bytes = XLSX.write(wb, { bookType: "xlsx", type: "array", compression: true });
   const REQUIRED_TABS = ["Ticket Details", "Sub Types", "Status Access Roles", "Mandate rules for status change"];
+  const pick = (list, label) => ({ formula1: list, errorStyle: "info", prompt: [label, "Pick from the list, or type your own."] });
   const meta = {};
   wb.SheetNames.forEach((name) => {
     const ws = wb.Sheets[name];
     if (!ws || !ws["!ref"]) return;
     const range = XLSX.utils.decode_range(ws["!ref"]);
-    const headers = [];
-    for (let c = range.s.c; c <= range.e.c; c++) { const cell = ws[XLSX.utils.encode_cell({ r: 0, c })]; headers.push(cell && cell.v != null ? String(cell.v) : ""); }
+    const headers = headerOf(ws, range);
     const last = range.e.r + 1 + 100; // room to add rows
     const validations = [];
     headers.forEach((h, c) => {
       const col = XLSX.utils.encode_col(c);
       const sqref = `${col}2:${col}${last}`;
       const t = h.toLowerCase();
+      if (name === "Lists") return;
       if (/\(yes\/no\)/.test(t) || ["delete", "mandatory", "public", "auto escalation", "fill on select"].includes(t)) validations.push({ sqref, formula1: '"Yes,No"', errorStyle: "warning", prompt: null });
       else if (t === "field type") validations.push({ sqref, formula1: `"${SX_FIELD_TYPES}"`, errorStyle: "warning", prompt: ["Field Type", "Pick from the list. Date and time = a date field + a time field."] });
       else if (t === "choices") validations.push({ sqref, formula1: null, prompt: ["Choices", "All the choices of a dropdown / radio / multiple choice in ONE cell, separated by ;  e.g. Opening; Closing; Others. To add one, just edit the text."] });
       else if (t === "notification type") validations.push({ sqref, formula1: '"inApp + email,inApp,email"', errorStyle: "warning", prompt: ["Notification type", "Empty = inApp + email"] });
+      else if (t === "tenant") validations.push({ sqref, ...pick("lstTenants", "Tenant") });
+      else if (t === "ticket key" && name !== "Ticket Details") validations.push({ sqref, ...pick("lstKeys", "Ticket Key") });
+      else if (t === "ticket subtype" && name !== "Sub Types") validations.push({ sqref, ...pick("lstSubs", "Ticket Subtype") });
+      else if (t === "status" || t === "override status") validations.push({ sqref, ...pick("lstStatuses", "Status") });
+      else if (isRoleHeader(t)) validations.push({ sqref, ...pick("lstRoles", "Roles"), prompt: ["Roles", "Pick a role, or type several separated by commas."] });
     });
     const keyed = /ticket key/i.test(headers[0] || "");
-    meta[name] = { tab: REQUIRED_TABS.includes(name) ? "2F5BD2" : "7C8799", freeze: { rows: 1, cols: keyed ? (/subtype/i.test(headers[1] || "") ? 2 : 1) : 0 }, noGrid: false, validations, conditional: [] };
+    meta[name] = { tab: name === "Lists" ? "7B5EA7" : (REQUIRED_TABS.includes(name) ? "2F5BD2" : "7C8799"), freeze: { rows: 1, cols: keyed ? (/subtype/i.test(headers[1] || "") ? 2 : 1) : 0 }, noGrid: false, validations, conditional: [] };
   });
   return xlsxInject(new Uint8Array(bytes), meta, wb.SheetNames);
 }
