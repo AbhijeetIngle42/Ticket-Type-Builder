@@ -1674,7 +1674,7 @@ const sxYesNo = (sqref, title) => ({ sqref, formula1: '"Yes,No"', errorStyle: "w
 function excelStarterWorkbook() {
   const wb = XLSX.utils.book_new();
   const meta = {};
-  const { tickets: NT, subs: NS, statuses: NF, roles: NR, fieldRows: NFR, advRows: NAR, escRows: NER } = STARTER;
+  const { tickets: NT, subs: NS, statuses: NF, roles: NR, fieldRows: NFR, advRows: NAR } = STARTER;
   const TD = "'Ticket Details'", ST = "'Sub Types'", DF = "'Default Status Flow'";
   const subEnd = NS + 1, flowEnd = NF + 1;
   const REQUIRED = "2F5BD2", OPTIONAL = "7C8799", AUTO = "2E7D5B";
@@ -1703,7 +1703,7 @@ function excelStarterWorkbook() {
       ["3", "Default Status Flow", "The statuses every sub-type gets, and who may use them. Need several mandatory fields on a status? Separate them with ;  e.g.  Return date; Return time; No. of keys   with types   date; time; number. Role cells accept <assignee>, <creators>, <viewers>."],
       ["4", "Ticket Structure  (optional)", "Extra fields. Pick the Field Type from the list: Text, Number, Date, Time, Date and time (becomes a date field + a time field), Dropdown, Radio, Multiple choice, File upload. Type the choices of a dropdown in the Choices cell, separated by ;  (e.g. Opening; Closing; Others). Leave Ticket Subtype empty to add the field to every sub-type."],
       ["5", "Matrix Fields / Cascading Dropdowns / API Dropdowns  (optional)", "One tab per special field kind — a matrix (small table, columns can calculate: Total (Number) = qty * price), a cascading dropdown, an API dropdown. Hover the first cells for the format."],
-      ["6", "Escalation details  (optional)", "Who a ticket moves to after how many days. Level 1 escalates first; empty Ticket Subtype = every sub-type."],
+      ["6", "Escalation details  (optional)", "Every sub-type you listed already has a row here (its first status, level 1 and level 2). Type only Days and the Assignee Role on the ones you need; empty rows are ignored. Another status? Pick it in the Status cell."],
       ["7", "Roles and Lists  (optional)", "Roles tab: list each role id once and it appears in the dropdowns of the other tabs. Lists tab: the tenants and statuses you can pick from — add your own. You can always type something that is not in a list."],
       ["8", "Save, then Import Excel in the app", "Open a ticket type in the app to check what was filled in. Fix any red or amber cell first."],
     ];
@@ -1919,22 +1919,36 @@ function excelStarterWorkbook() {
     XLSX.utils.book_append_sheet(wb, ws, "API Dropdowns"); meta["API Dropdowns"] = m;
   }
 
-  // ---------------- 6 Escalation details ----------------
+  // ---------------- 6 Escalation details: a row for every sub-type already there (Open, level 1 and 2) ----------------
   {
+    const subAt = () => `INDEX(${ST}!$B$2:$B$${subEnd},INT((ROW()-2)/2)+1)`;
+    const cellFor = (r, c) => {
+      if (c === 0) return `IF(${subAt()}="","",INDEX(${ST}!$H$2:$H$${subEnd},INT((ROW()-2)/2)+1))`;
+      if (c === 1) return `IF($A${r}="","",${subAt()})`;
+      if (c === 2) return `IF($A${r}="","",INDEX(${DF}!$A$2:$A$${flowEnd},1)&"")`;
+      if (c === 3) return `IF($A${r}="","",MOD(ROW()-2,2)+1)`;
+      return undefined;
+    };
+    const rowsEsc = NS * 2;
     const { ws, meta: m } = sxSheet({
       headers: ["Ticket Key", "Ticket Subtype", "Status", "Level (1 = first)", "Days", "Assignee Role", "Notification (Yes/No)", "Notification Type", "CC Email Addresses", "Override Status"],
-      kinds: ["type", "optional", "type", "optional", "type", "type", "optional", "optional", "optional", "optional"], widths: [22, 34, 20, 14, 8, 26, 16, 18, 40, 20], rows: NER, freezeCols: 2, tab: OPTIONAL, headHeight: 48,
+      kinds: ["auto", "auto", "auto", "auto", "type", "type", "optional", "optional", "optional", "optional"], widths: [22, 34, 20, 14, 8, 26, 16, 18, 40, 20], rows: rowsEsc, freezeCols: 2, tab: OPTIONAL, headHeight: 48, cellFor,
       validations: [
-        keyPick(`A2:A${NER + 1}`),
-        subPick(`B2:B${NER + 1}`),
-        { sqref: `C2:C${NER + 1}`, formula1: statusList, errorStyle: "info", prompt: ["Status", "The status whose tickets escalate"] },
-        { sqref: `D2:D${NER + 1}`, formula1: null, prompt: ["Level", "1 = escalates first. Change the numbers to reorder. Empty = sheet order."] },
-        { sqref: `F2:F${NER + 1}`, formula1: rolesList, errorStyle: "info", prompt: ["Assignee role", "Who the ticket moves to"] },
-        sxYesNo(`G2:G${NER + 1}`, null),
-        { sqref: `H2:H${NER + 1}`, formula1: '"inApp + email,inApp,email"', errorStyle: "warning", prompt: ["Notification type", "Empty = inApp + email"] },
-        { sqref: `J2:J${NER + 1}`, formula1: statusList, errorStyle: "info", prompt: ["Override status", "Optional: status the ticket is set to when this level triggers"] },
+        keyPick(`A2:A${rowsEsc + 1}`),
+        subPick(`B2:B${rowsEsc + 1}`),
+        { sqref: `C2:C${rowsEsc + 1}`, formula1: "lstStatus", errorStyle: "info", prompt: ["Status", "Starts as the first status of your Default Status Flow. Pick another to escalate on a different status."] },
+        { sqref: `D2:D${rowsEsc + 1}`, formula1: null, prompt: ["Level", "1 = escalates first. Each sub-type has a level 1 and a level 2 row ready; add more rows below if you need more levels."] },
+        { sqref: `E2:E${rowsEsc + 1}`, formula1: null, prompt: ["Days", "After how many days the ticket moves on. Leave Days and Assignee Role empty on rows you don't need — empty rows are ignored."] },
+        { sqref: `F2:F${rowsEsc + 1}`, formula1: rolesList, errorStyle: "info", prompt: ["Assignee role", "Who the ticket moves to"] },
+        sxYesNo(`G2:G${rowsEsc + 1}`, null),
+        { sqref: `H2:H${rowsEsc + 1}`, formula1: '"inApp + email,inApp,email"', errorStyle: "warning", prompt: ["Notification type", "Empty = inApp + email"] },
+        { sqref: `J2:J${rowsEsc + 1}`, formula1: statusList, errorStyle: "info", prompt: ["Override status", "Optional: status the ticket is set to when this level triggers"] },
       ],
-      conditional: [{ sqref: `A2:A${NER + 1}`, formula: keyMissing("$A2"), dxf: 0 }],
+      conditional: [
+        { sqref: `A2:A${rowsEsc + 1}`, formula: keyMissing("$A2"), dxf: 0 },
+        { sqref: `F2:F${rowsEsc + 1}`, formula: 'AND($E2<>"",$F2="")', dxf: 1 },
+        { sqref: `E2:E${rowsEsc + 1}`, formula: 'AND($F2<>"",$E2="")', dxf: 1 },
+      ],
     });
     XLSX.utils.book_append_sheet(wb, ws, "Escalation details"); meta["Escalation details"] = m;
   }
@@ -2087,6 +2101,138 @@ function xlsxInject(bytes, metaByName, sheetNames) {
   return new Uint8Array(XLSX.CFB.write(cfb, { fileType: "zip", type: "array", compression: true }));
 }
 
+/* ---- Automation inside an EXPORTED workbook (works in plain Excel, no macros) ----
+   Type a NEW sub-type (ticket key + name) in the first empty rows of "Sub Types" and the sheet fills the rest itself:
+     Sub Types           key / prefix / assignee roles / Auto Escalation / Delete  (formulas, overtype any of them)
+     Status Access Roles + Mandate rules   rows for the new sub-type: one per status of the default flow on the "Lists" tab
+                                           (Open public for creators, In Progress, Closed + remark, Reopen + remark)
+     Escalation details  pick the sub-type in column B: ticket key, first status and the running level number fill themselves
+   Existing sub-types keep their real rows untouched. Excel cannot pop up a question box without macros, so the
+   "fetch from the other sheet" step is done by these formulas. */
+const DEFAULT_FLOW = [
+  ["Open", "<creators>", "Yes", ""],
+  ["In Progress", "<assignee>", "No", ""],
+  ["Closed", "<assignee>", "No", "Closure Remarks"],
+  ["Reopen", "<creators>", "No", "Reopen Remarks"],
+];
+const AUTO_ROWS = { subs: 40, flowMax: 8, esc: 80 };
+const AUTO_HEADERS = {
+  "Ticket Details": ["Ticket Key", "Ticket Type", "Tenant", "Creator Roles", "Viewer Roles", "Assignee Roles"],
+  "Sub Types": ["Ticket Key", "Ticket Subtype", "Subtype Key", "Prefix", "Assignee Roles", "Auto Escalation", "Delete"],
+  "Status Access Roles": ["Ticket Key", "Ticket Subtype", "Status", "Roles Allowed", "Public", "Status Code (don't edit)"],
+  "Mandate rules for status change": ["Ticket Key", "Ticket Subtype", "Status", "Mandatory Images (Yes/No)", "Mandatory Comments (Yes/No)", "Comment Field Label", "Comment Field Type", "Mandatory New Assignee (Yes/No)", "New Assignee Role", "Status Code (don't edit)"],
+  "Escalation details": ["Ticket Key", "Ticket Subtype", "Status", "Level (1 = first)", "Days", "Assignee Role", "Notification (Yes/No)", "Notification Type", "CC Email Addresses", "Override Status", "Status Code (don't edit)"],
+};
+function addSheetAutomation(wb) {
+  const L = wb.Sheets.Lists;
+  if (!L || !String((L.D1 && L.D1.v) || "").startsWith("Default flow")) return false;
+  const hdr = (ws) => { const r = XLSX.utils.decode_range(ws["!ref"]); const h = []; for (let c = 0; c <= r.e.c; c++) { const x = ws[XLSX.utils.encode_cell({ r: 0, c })]; h.push(x && x.v != null ? String(x.v) : ""); } return h; };
+  const sheets = {};
+  for (const [name, expect] of Object.entries(AUTO_HEADERS)) {
+    const ws = wb.Sheets[name];
+    if (!ws || !ws["!ref"]) return false;
+    const h = hdr(ws);
+    if (name === "Ticket Details" ? expect.some((e, i) => h[i] !== e) : h.length !== expect.length || expect.some((e, i) => h[i] !== e)) return false;
+    sheets[name] = ws;
+  }
+  const lastRow = (ws) => XLSX.utils.decode_range(ws["!ref"]).e.r + 1;
+  const ST = "'Sub Types'", TD = "'Ticket Details'", SAR = "'Status Access Roles'", LS = "Lists";
+  const FM = AUTO_ROWS.flowMax, flowEnd = FM + 1;
+  const N = `SUMPRODUCT(--(LEN(${LS}!$D$2:$D$${flowEnd})>0))`;
+  const put = (ws, c, r, f, style) => { ws[XLSX.utils.encode_cell({ r: r - 1, c })] = f ? { t: "s", f, v: "", s: style } : { t: "s", v: "", s: style }; };
+  const helperHead = (ws, c, text) => { ws[XLSX.utils.encode_cell({ r: 0, c })] = { t: "s", v: text, s: sxHead("9AA5B8") }; };
+  const widen = (ws, lastR, lastC, hiddenCols, widths) => {
+    ws["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lastR - 1, c: lastC } });
+    const cols = [...(ws["!cols"] || [])];
+    for (let c = 0; c <= lastC; c++) cols[c] = { ...(cols[c] || { wch: widths[c] || 14 }), ...(hiddenCols.includes(c) ? { hidden: true, wch: 10 } : {}) };
+    ws["!cols"] = cols;
+  };
+  // ---------- Default-flow lists on the Lists tab (D:G rows 2..9) already exist; sizes of the existing data ----------
+  const subData = lastRow(sheets["Sub Types"]), sarData = lastRow(sheets["Status Access Roles"]), manData = lastRow(sheets["Mandate rules for status change"]), escData = lastRow(sheets["Escalation details"]);
+  const s0 = subData + 1, subLast = subData + AUTO_ROWS.subs;
+  const stRange = (col) => `${ST}!$${col}$2:$${col}$${subLast}`;
+  const tdLook = (col, key) => `IFERROR(INDEX(${TD}!$${col}:$${col},MATCH(${key},${TD}!$A:$A,0))&"","")`;
+  const resolve = (text, key, sub) => {
+    let t = text;
+    t = `SUBSTITUTE(${t},"<ticket assignee>",${tdLook("F", key)})`;
+    t = `SUBSTITUTE(${t},"<assignee>",INDEX(${stRange("E")},${sub})&"")`;
+    t = `SUBSTITUTE(${t},"<creators>",${tdLook("D", key)})`;
+    t = `SUBSTITUTE(${t},"<viewers>",${tdLook("E", key)})`;
+    return t;
+  };
+  // ---------- Sub Types: spare rows ----------
+  {
+    const ws = sheets["Sub Types"];
+    for (let r = s0; r <= subLast; r++) {
+      put(ws, 0, r, null, SX_INPUT); put(ws, 1, r, null, SX_INPUT);
+      put(ws, 2, r, `IF($B${r}="","",$B${r})`, SX_AUTO);
+      put(ws, 3, r, `IF($B${r}="","","$"&"{locationId}-"&$H${r})`, SX_AUTO);
+      put(ws, 4, r, `IF($B${r}="","",${tdLook("F", `$H${r}`)})`, SX_AUTO);
+      put(ws, 5, r, `IF($B${r}="","","No")`, SX_AUTO);
+      put(ws, 6, r, `IF($B${r}="","","No")`, SX_AUTO);
+      put(ws, 7, r, r === s0 ? `IF($A${r}<>"",$A${r},$A${r - 1}&"")` : `IF($A${r}<>"",$A${r},$H${r - 1})`, SX_AUTO);
+      put(ws, 8, r, `IF($B${r}="","",IF(COUNTIF(${SAR}!$B$2:$B$${sarData},$B${r})>0,"",COUNT($I$1:$I${r - 1})+1))`, SX_AUTO);
+    }
+    helperHead(ws, 7, "(helper: ticket key)"); helperHead(ws, 8, "(helper: new sub-type #)");
+    widen(ws, subLast, 8, [7, 8], [22, 34, 30, 30, 30, 16, 10]);
+  }
+  // ---------- Status Access Roles + Mandate rules: rows per new sub-type x default status ----------
+  const total = AUTO_ROWS.subs * FM;
+  const subIdx = (start) => `IFERROR(MATCH(INT((ROW()-${start})/${N})+1,${stRange("I")},0),"")`;
+  const sarStart = sarData + 1, sarLast = sarData + total;
+  {
+    const ws = sheets["Status Access Roles"];
+    for (let r = sarStart; r <= sarLast; r++) {
+      put(ws, 0, r, `IF($G${r}="","",INDEX(${stRange("H")},$G${r}))`, SX_AUTO);
+      put(ws, 1, r, `IF($A${r}="","",INDEX(${stRange("B")},$G${r}))`, SX_AUTO);
+      put(ws, 2, r, `IF($A${r}="","",INDEX(${LS}!$D$2:$D$${flowEnd},$H${r})&"")`, SX_AUTO);
+      put(ws, 3, r, `IF($A${r}="","",${resolve(`INDEX(${LS}!$E$2:$E$${flowEnd},$H${r})&""`, `$A${r}`, `$G${r}`)})`, SX_AUTO);
+      put(ws, 4, r, `IF($A${r}="","",INDEX(${LS}!$F$2:$F$${flowEnd},$H${r})&"")`, SX_AUTO);
+      put(ws, 5, r, null, SX_INPUT);
+      put(ws, 6, r, subIdx(sarStart), SX_AUTO);
+      put(ws, 7, r, `IF($G${r}="","",MOD(ROW()-${sarStart},${N})+1)`, SX_AUTO);
+    }
+    helperHead(ws, 6, "(helper: sub #)"); helperHead(ws, 7, "(helper: status #)");
+    widen(ws, sarLast, 7, [6, 7], [22, 34, 24, 36, 10, 24]);
+  }
+  const manStart = manData + 1, manLast = manData + total;
+  {
+    const ws = sheets["Mandate rules for status change"];
+    for (let r = manStart; r <= manLast; r++) {
+      put(ws, 0, r, `IF($K${r}="","",INDEX(${stRange("H")},$K${r}))`, SX_AUTO);
+      put(ws, 1, r, `IF($A${r}="","",INDEX(${stRange("B")},$K${r}))`, SX_AUTO);
+      put(ws, 2, r, `IF($A${r}="","",INDEX(${LS}!$D$2:$D$${flowEnd},$L${r})&"")`, SX_AUTO);
+      put(ws, 3, r, `IF($A${r}="","","No")`, SX_AUTO);
+      put(ws, 4, r, `IF($A${r}="","",IF($F${r}<>"","Yes","No"))`, SX_AUTO);
+      put(ws, 5, r, `IF($A${r}="","",INDEX(${LS}!$G$2:$G$${flowEnd},$L${r})&"")`, SX_AUTO);
+      put(ws, 6, r, `IF($A${r}="","",IF($F${r}<>"","text",""))`, SX_AUTO);
+      put(ws, 7, r, `IF($A${r}="","","No")`, SX_AUTO);
+      put(ws, 8, r, null, SX_INPUT);
+      put(ws, 9, r, null, SX_INPUT);
+      put(ws, 10, r, subIdx(manStart), SX_AUTO);
+      put(ws, 11, r, `IF($K${r}="","",MOD(ROW()-${manStart},${N})+1)`, SX_AUTO);
+    }
+    helperHead(ws, 10, "(helper: sub #)"); helperHead(ws, 11, "(helper: status #)");
+    widen(ws, manLast, 11, [10, 11], [22, 34, 24, 16, 16, 30, 18, 18, 28, 24]);
+  }
+  // ---------- Escalation details: pick the sub-type, the rest fills ----------
+  {
+    const ws = sheets["Escalation details"];
+    const e0 = escData + 1, eLast = escData + AUTO_ROWS.esc;
+    const sarB = `${SAR}!$B$2:$B$${sarLast}`;
+    const lookSar = (col, r) => `IFERROR(INDEX(${SAR}!$${col}$2:$${col}$${sarLast},MATCH($B${r},${sarB},0))&"","")`;
+    for (let r = e0; r <= eLast; r++) {
+      put(ws, 0, r, `IF($B${r}="","",${lookSar("A", r)})`, SX_AUTO);
+      put(ws, 1, r, null, SX_INPUT);
+      put(ws, 2, r, `IF($B${r}="","",${lookSar("C", r)})`, SX_AUTO);
+      put(ws, 3, r, `IF($B${r}="","",COUNTIFS($B$2:$B$${escData},$B${r},$C$2:$C$${escData},$C${r},$F$2:$F$${escData},"?*")+COUNTIFS($B$${e0}:$B${r},$B${r},$C$${e0}:$C${r},$C${r}))`, SX_AUTO);
+      for (let c = 4; c <= 10; c++) put(ws, c, r, null, SX_INPUT);
+    }
+    widen(ws, eLast, 10, [], [22, 34, 20, 14, 8, 26, 16, 18, 40, 20, 24]);
+  }
+  return true;
+}
+
 /* The finished export as bytes: the same dressing as the starter sheet — coloured tabs, frozen header row,
    dropdowns for Yes/No, Field Type, Tenant, Ticket Key, Ticket Subtype, Status and roles, and a "Lists" tab
    (tenants, statuses, roles found in the data + the known ones) that anyone can extend. Every Excel the app writes goes through here. */
@@ -2115,12 +2261,12 @@ function exportedWorkbookBytes(wb) {
   const tenants = uniq([...KNOWN_TENANTS, ...scan((h) => h === "tenant", { sheets: ["Ticket Details"] })]);
   const statuses = uniq([...STANDARD_STATUSES, ...scan((h) => h === "status" || h === "override status")]);
   const roles = uniq(scan(isRoleHeader, { split: true }));
-  const listRows = [["Tenants  (add yours)", "Statuses  (add yours)", "Roles  (add yours)"]];
-  for (let i = 0; i < Math.max(tenants.length, statuses.length, roles.length); i++) listRows.push([tenants[i] || "", statuses[i] || "", roles[i] || ""]);
+  const listRows = [["Tenants  (add yours)", "Statuses  (add yours)", "Roles  (add yours)", "Default flow: status (for NEW sub-types)", "Default flow: who may use it", "Default flow: public", "Default flow: required remark"]];
+  for (let i = 0; i < Math.max(tenants.length, statuses.length, roles.length, DEFAULT_FLOW.length); i++) listRows.push([tenants[i] || "", statuses[i] || "", roles[i] || "", ...(DEFAULT_FLOW[i] || ["", "", "", ""])]);
   const lists = XLSX.utils.aoa_to_sheet(listRows);
-  styleSheet(lists, 3);
-  lists["!cols"] = [30, 30, 30].map((wch) => ({ wch }));
-  if (!wb.SheetNames.includes("Lists")) XLSX.utils.book_append_sheet(wb, lists, "Lists");
+  styleSheet(lists, 7);
+  lists["!cols"] = [30, 30, 30, 30, 30, 18, 28].map((wch) => ({ wch }));
+  if (!wb.SheetNames.includes("Lists")) { XLSX.utils.book_append_sheet(wb, lists, "Lists"); addSheetAutomation(wb); }
   const dyn = (sheet, col, last) => `OFFSET('${sheet}'!$${col}$2,0,0,MAX(1,COUNTIF('${sheet}'!$${col}$2:$${col}$${last},"?*")),1)`;
   wb.Workbook = {
     ...(wb.Workbook || {}),
@@ -2143,6 +2289,8 @@ function exportedWorkbookBytes(wb) {
     const headers = headerOf(ws, range);
     const last = range.e.r + 1 + 100; // room to add rows
     const validations = [];
+    const keyCol = headers.findIndex((h) => h.toLowerCase() === "ticket key");
+    const subCol = headers.findIndex((h) => h.toLowerCase() === "ticket subtype");
     headers.forEach((h, c) => {
       const col = XLSX.utils.encode_col(c);
       const sqref = `${col}2:${col}${last}`;
@@ -2154,7 +2302,16 @@ function exportedWorkbookBytes(wb) {
       else if (t === "notification type") validations.push({ sqref, formula1: '"inApp + email,inApp,email"', errorStyle: "warning", prompt: ["Notification type", "Empty = inApp + email"] });
       else if (t === "tenant") validations.push({ sqref, ...pick("lstTenants", "Tenant") });
       else if (t === "ticket key" && name !== "Ticket Details") validations.push({ sqref, ...pick("lstKeys", "Ticket Key") });
-      else if (t === "ticket subtype" && name !== "Sub Types") validations.push({ sqref, ...pick("lstSubs", "Ticket Subtype") });
+      else if (t === "ticket subtype" && name !== "Sub Types") {
+        // only the sub-types of the ticket key picked in this row
+        const k = keyCol >= 0 ? `$${XLSX.utils.encode_col(keyCol)}2` : null;
+        validations.push({ sqref, ...pick(k ? `IFERROR(OFFSET('Sub Types'!$B$1,MATCH(${k},'Sub Types'!$A:$A,0)-1,0,COUNTIF('Sub Types'!$A:$A,${k}),1),lstSubs)` : "lstSubs", "Ticket Subtype"), prompt: ["Ticket Subtype", "Shows the sub-types of the ticket key in this row. Pick one, or type your own."] });
+      }
+      else if (t === "status" && name !== "Status Access Roles" && subCol >= 0) {
+        // only the statuses this sub-type has (read from the Status Access Roles tab)
+        const sb = `$${XLSX.utils.encode_col(subCol)}2`;
+        validations.push({ sqref, ...pick(`IFERROR(OFFSET('Status Access Roles'!$C$1,MATCH(${sb},'Status Access Roles'!$B:$B,0)-1,0,COUNTIF('Status Access Roles'!$B:$B,${sb}),1),lstStatuses)`, "Status"), prompt: ["Status", "Shows the statuses this sub-type has (from Status Access Roles). Pick one, or type your own."] });
+      }
       else if (t === "status" || t === "override status") validations.push({ sqref, ...pick("lstStatuses", "Status") });
       else if (isRoleHeader(t)) validations.push({ sqref, ...pick("lstRoles", "Roles"), prompt: ["Roles", "Pick a role, or type several separated by commas."] });
     });
@@ -2312,7 +2469,7 @@ function excelWorkbookFromDocs(docs) {
   const statusBlocks = (doc, rowsOf) => doc.ticketSubType.map((s) => ({ name: s.ticketType || s.ticketKey, rows: rowsOf(s) }));
   const pushStatusBlocks = (sheetRows, doc, blocks) => {
     blocks.forEach((b) => {
-      b.rows.forEach((row, i) => sheetRows.push([i === 0 ? doc.ticketKey : "", i === 0 ? b.name : "", ...row]));
+      b.rows.forEach((row) => sheetRows.push([doc.ticketKey, b.name, ...row]));
       sheetRows.push([]);
     });
   };
@@ -2368,8 +2525,10 @@ function excelWorkbookFromDocs(docs) {
     let firstOfTicket = true;
     doc.ticketSubType.forEach((s) => {
       let firstOfSub = true;
+      let hadLevel = false;
       s.statusWorkFlow.forEach((st) => {
         (st.autoEscalationConfig || []).forEach((e, i) => {
+          hadLevel = true;
           const days = /^\d+$/.test(String(e.days).trim()) ? Number(e.days) : e.days;
           escRows.push([
             doc.ticketKey,
@@ -2390,6 +2549,14 @@ function excelWorkbookFromDocs(docs) {
           firstOfSub = false;
         });
       });
+      // a sub-type without escalation still gets its row (Open, level 1): only Days + Assignee Role are left to type; an empty row is ignored on import
+      const first = s.statusWorkFlow.find((w) => toStatusCode(w.status) === "open") || s.statusWorkFlow[0];
+      if (!hadLevel && first) {
+        escRows.push([doc.ticketKey, s.ticketType || s.ticketKey, first.label || first.status, 1, "", "", "", "", "", "", first.status]);
+        escBand.push(di);
+        escRepeat.push([!firstOfTicket, false, false]);
+        firstOfTicket = false;
+      }
     });
     if (!firstOfTicket) { escRows.push([]); escBand.push(-1); escRepeat.push([]); }
   });
@@ -2693,6 +2860,22 @@ function bulkRolesPlan(library, o) {
   });
   const totals = rows.reduce((t, r) => ({ types: t.types + (r.added + r.removed ? 1 : 0), lists: t.lists + r.lists, added: t.added + r.added, removed: t.removed + r.removed, introduced: t.introduced + r.introduced }), { types: 0, lists: 0, added: 0, removed: 0, introduced: 0 });
   return { library: lib, rows, totals };
+}
+
+/* The usual flow, for a sub-type that came in with no statuses at all:
+   Open (creators, public) -> In Progress (assignee) -> Closed (assignee, "Closure Remarks") -> Reopen (creators, "Reopen Remarks"). */
+function usualStatusFlow(doc, sub) {
+  const creators = doc.creators || [];
+  const assignee = sub.assigneeRoles && sub.assigneeRoles.length ? sub.assigneeRoles : (doc.assignee || []);
+  const make = (code, label, isPublic, roles, remarks) => {
+    const r = [...new Set(roles)];
+    return statusFromJson({
+      status: code, label, public: isPublic, roles: r, assignee: [], notification: true, notificationType: [...NOTIF_TYPES], notificationRole: [...r],
+      mandatoryCustomFields: remarks ? [xKeyFromLabel(remarks)] : [], dependentStatus: [],
+      customFieldsMetaData: remarks ? [{ label: remarks, key: xKeyFromLabel(remarks), type: "text" }] : [], autoEscalationConfig: [],
+    });
+  };
+  return [make("open", "Open", true, creators), make("inprogress", "In Progress", false, assignee), make("closed", "Closed", false, assignee, "Closure Remarks"), make("reopen", "Reopen", false, creators, "Reopen Remarks")];
 }
 
 /* ---- Prefix shortcuts for the Excel sheet ----
@@ -6453,11 +6636,26 @@ export default function App({ initialData } = {}) {
         const wb = XLSX.read(reader.result, { type: "array" });
         const { docs: rawParsedDocs, warnings, missingSheets } = excelWorkbookToDocs(wb);
         const prefixFixes = [];
-        const parsedDocs = rawParsedDocs.map((d) => { const r = normalizeDocPrefixes(d); prefixFixes.push(...r.fixes); return r.doc; });
+        let parsedDocs = rawParsedDocs.map((d) => { const r = normalizeDocPrefixes(d); prefixFixes.push(...r.fixes); return r.doc; });
+        // sub-types that arrive with no statuses at all (and have none in the app either): offer the usual flow so each has at least Open
+        const bare = [];
+        parsedDocs.forEach((d) => {
+          const ex = library.find((x) => xnorm(x.ticketKey).toLowerCase() === xnorm(d.ticketKey).toLowerCase());
+          d.ticketSubType.forEach((sb) => {
+            const had = ex && ex.ticketSubType.some((y) => xnorm(y.ticketKey).toLowerCase() === xnorm(sb.ticketKey).toLowerCase() && y.statusWorkFlow.length);
+            if (!sb.statusWorkFlow.length && !had) bare.push(`${d.ticketType || d.ticketKey} › ${sb.ticketType || sb.ticketKey}`);
+          });
+        });
+        let filledBare = 0;
+        if (bare.length && window.confirm(`${bare.length} sub-type${bare.length === 1 ? " has" : "s have"} no statuses in the sheet (Status Access Roles):\n\n${bare.slice(0, 8).join("\n")}${bare.length > 8 ? `\n…and ${bare.length - 8} more` : ""}\n\nGive ${bare.length === 1 ? "it" : "them"} the usual flow (Open, In Progress, Closed, Reopen) so every sub-type has at least Open?\n\nOK = add it   ·   Cancel = leave them without statuses`)) {
+          parsedDocs = parsedDocs.map((d) => ({ ...d, ticketSubType: d.ticketSubType.map((sb) => (sb.statusWorkFlow.length ? sb : { ...sb, statusWorkFlow: usualStatusFlow(d, sb) })) }));
+          filledBare = bare.length;
+        }
         const { library: nextLibrary, newTypes, updatedTypes, mergeNotes } = importDocsIntoLibrary(library, parsedDocs, { excel: true });
         setLibrary(nextLibrary);
         notifyPrefixFixes(prefixFixes);
         const notes = [...warnings];
+        if (filledBare) notes.push(`${filledBare} sub-type${filledBare === 1 ? "" : "s"} had no statuses: the usual flow (Open, In Progress, Closed, Reopen) was added — check the roles on each status.`);
         if (updatedTypes.length) notes.push("Existing ticket types were merged, not replaced: anything the workbook doesn't carry (notification settings, dependent statuses, status remarks / upload / radio fields, field and option keys, ids) was kept as it was.");
         notes.push(...(mergeNotes || []));
         if (newTypes.length) notes.push(`New ticket type(s): ${newTypes.join(", ")}`);
